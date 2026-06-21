@@ -1,5 +1,6 @@
-// Boot + (M1) title-screen vertical slice. Proves the full pipeline:
-// asset load -> 8-bit paletted framebuffer -> palette/LUT -> fades -> canvas.
+// Boot + title menu + playable level (M1–M3). Faithful vertical slice of the
+// original top-level flow; the full state machine (cutscenes, scores, …) lands
+// in later milestones.
 import { initScreen, present } from './engine/screen'
 import { createBitmap, BITMAP } from './engine/bitmap'
 import { loadAssets, type Assets } from './engine/assets'
@@ -9,9 +10,20 @@ import { installKeyboard, key, KEY } from './engine/input'
 import { blit, drawSprite, drawSpriteTinted } from './engine/blit'
 import { clearToColor, rectfill } from './engine/primitives'
 import { textout, type Font } from './engine/text'
+import { fcos, itofix, fixtoi } from './engine/fixed'
+import { playSound, SMPL_MENU } from './engine/sound'
 import { Scroller } from './game/scroller'
 import { fadeInPal, fadeOutPal } from './game/fades'
-import { fcos, itofix, fixtoi } from './engine/fixed'
+import { game } from './game/state'
+import { makePlayer, newGame, initPlayer, countCollectibles, updatePlayer } from './game/player'
+import { initControl } from './game/control'
+import { makeBullets, resetBullets, updateBulletWithMap } from './game/bullet'
+import { makeParticles, resetParticles, updateParticle } from './game/particle'
+import { makeActor } from './game/actor'
+import { AC_DEAD } from './game/actor'
+import { parseMap, MAP_WIN_EXIT } from './game/map'
+import { calculateCameraPos, resetCamera } from './game/camera'
+import { drawFrame } from './game/render'
 
 const MSG =
   'Free Lunch Design      presents      Alex the Allegator 4      ' +
@@ -19,17 +31,23 @@ const MSG =
   'Use arrows to move Alex, ALT to jump and Left CTRL to shoot, or use a gamepad or joystick      ' +
   'Code and GFX by Johan Peitz      Music and SFX by Anders Svensson       '
 
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(v, hi))
+
 let menuChoice = 1 // 1=Play 2=Scores 3=Editor 4=Quit
+let theFont: Font
+let scroller: Scroller
 
 async function main(): Promise<void> {
   const canvas = document.getElementById('screen') as HTMLCanvasElement
   initScreen(canvas)
   installKeyboard()
   canvas.focus()
+  window.addEventListener('pointerdown', () => canvas.focus())
 
   const a = await loadAssets()
+  theFont = a.fonts.get('data:THE_FONT')!
 
-  // org_pal = canonical (0..63); live palette = canonical + runtime patches.
+  // palette: org_pal = canonical; live = canonical + runtime patches
   setOrgPal(a.palette)
   const live: RGB[] = a.palette.map((c) => [c[0], c[1], c[2]] as RGB)
   live[0] = [0, 0, 0]
@@ -37,49 +55,87 @@ async function main(): Promise<void> {
   live[255] = [0, 0, 0]
   setPalette(live)
 
+  setupGame(a)
+  if (import.meta.env.DEV) (window as unknown as { __alex: unknown }).__alex = { game }
+  scroller = new Scroller(theFont, MSG, 160, 10, true)
+
   const swap = createBitmap(160, 120)
   runLoop(boot(swap, a), () => present(swap))
 }
 
+function setupGame(a: Assets): void {
+  game.data = a.data
+  game.map = null
+  game.player = makePlayer(a.data)
+  game.ctrl = initControl()
+  game.bullets = makeBullets()
+  game.particles = makeParticles()
+  game.actors = Array.from({ length: 64 }, () => makeActor(a.data))
+}
+
 function* boot(swap: BITMAP, a: Assets): Generator {
-  const font = a.fonts.get('data:THE_FONT')!
+  const params = new URLSearchParams(location.search)
+  const fast = params.has('fast')
+
+  // debug: jump straight into gameplay (?level=N or ?demo)
+  if (params.has('level') || params.has('demo')) {
+    for (;;) yield* playLevel(swap, a, Number(params.get('level')) || 0)
+  }
+
   const fld = a.data.get('FLD_LOGO')!
 
-  // --- splash: Free Lunch Design logo ---
-  // (debug: ?fast in the URL shortens the splash so screenshots land on title)
-  const fast = location.search.includes('fast')
+  // splash
   clearToColor(swap, 3)
   const fx = 80 - (fld.w >> 1)
-  const fy = 50
-  drawSpriteTinted(swap, fld, fx + 1, fy + 1, 1) // shadow
-  drawSprite(swap, fld, fx, fy)
-  const splashTicks = fast ? 5 : 100
-  for (let i = 0; i < splashTicks; i++) {
+  drawSpriteTinted(swap, fld, fx + 1, 51, 1)
+  drawSprite(swap, fld, fx, 50)
+  for (let i = 0; i < (fast ? 5 : 100); i++) {
     if (key[KEY.SPACE] || key[KEY.ALT] || key[KEY.LCONTROL] || key[KEY.ENTER]) break
     yield
   }
   yield* fadeOutPal(fast ? 20 : 100)
-  console.log('[alex4] entering title screen')
 
-  // --- title screen ---
-  const scroller = new Scroller(font, MSG, 160, 10, true)
-  drawTitle(swap, a, font, scroller, 0)
+  // menu loop
+  for (;;) {
+    const choice = yield* titleMenu(swap, a)
+    if (choice === 1) {
+      yield* playLevel(swap, a, 0)
+    }
+    // other choices (scores/editor/quit) handled in later milestones
+  }
+}
+
+function* titleMenu(swap: BITMAP, a: Assets): Generator<unknown, number, unknown> {
+  let tick = 0
+  drawTitle(swap, a, tick)
   yield* fadeInPal(100)
 
-  let tick = 0
+  let prevUp = false, prevDown = false
+  let armed = false
   for (;;) {
     scroller.scroll(-1)
     if (!scroller.visible()) scroller.restart()
-    // simple menu navigation preview (full flow lands in M6)
-    if (key[KEY.UP]) { menuChoice = menuChoice === 1 ? 4 : menuChoice - 1; key[KEY.UP] = false }
-    if (key[KEY.DOWN]) { menuChoice = menuChoice === 4 ? 1 : menuChoice + 1; key[KEY.DOWN] = false }
-    drawTitle(swap, a, font, scroller, tick)
+
+    const up = key[KEY.UP], down = key[KEY.DOWN]
+    if (up && !prevUp) menuChoice = menuChoice === 1 ? 4 : menuChoice - 1
+    if (down && !prevDown) menuChoice = menuChoice === 4 ? 1 : menuChoice + 1
+    prevUp = up; prevDown = down
+
+    const act = key[KEY.ALT] || key[KEY.LCONTROL] || key[KEY.SPACE] || key[KEY.ENTER]
+    if (!act) armed = true
+    if (armed && act) {
+      playSound(SMPL_MENU)
+      yield* fadeOutPal(100)
+      return menuChoice
+    }
+
+    drawTitle(swap, a, tick)
     tick++
     yield
   }
 }
 
-function drawTitle(bmp: BITMAP, a: Assets, font: Font, scroller: Scroller, tick: number): void {
+function drawTitle(bmp: BITMAP, a: Assets, tick: number): void {
   blit(a.data.get('ALEX_BG')!, bmp, 0, 0, 0, 0, 160, 112)
   rectfill(bmp, 0, 112, 160, 120, 2)
 
@@ -93,18 +149,65 @@ function drawTitle(bmp: BITMAP, a: Assets, font: Font, scroller: Scroller, tick:
   const items = ['START GAME', 'HIGH SCORES', 'EDITOR', 'QUIT']
   let y = 60
   for (const it of items) {
-    textout(bmp, font, it, x + 1, y + 1, 1)
-    textout(bmp, font, it, x, y, 4)
+    textout(bmp, theFont, it, x + 1, y + 1, 1)
+    textout(bmp, theFont, it, x, y, 4)
     y += step
   }
 
   const pointer = a.data.get('POINTER')
-  if (pointer) {
-    drawSprite(bmp, pointer, x - 25 + fixtoi(3 * fcos(itofix(tick << 2))), 44 + menuChoice * step)
+  if (pointer) drawSprite(bmp, pointer, x - 25 + fixtoi(3 * fcos(itofix(tick << 2))), 44 + menuChoice * step)
+}
+
+function* playLevel(swap: BITMAP, a: Assets, level: number): Generator {
+  const map = parseMap(a.maps[level])
+  game.map = map
+  resetBullets(game.bullets)
+  resetParticles(game.particles)
+  for (const ac of game.actors) ac.active = 0
+
+  newGame(game.player, true)
+  initPlayer(game.player, map)
+  countCollectibles(game.player, map)
+
+  const maxOff = map.width * 16 - 160
+  const px = game.player.actor.x
+  map.offset_x = game.player.actor.direction ? clamp(px - 60, 0, maxOff) : clamp(px - 85, 0, maxOff)
+  resetCamera()
+
+  drawFrame(swap, true, theFont)
+  yield* fadeInPal(100)
+
+  // ?demo auto-drives Alex (walk right + periodic hops) for quick visual checks
+  const demo = new URLSearchParams(location.search).has('demo')
+  let frame = 0
+  for (;;) {
+    if (demo) {
+      key[KEY.RIGHT] = true
+      key[KEY.ALT] = (frame % 130) < 3
+      frame++
+    }
+    updatePlayer()
+    for (const b of game.bullets) if (b.exist) updateBulletWithMap(b, map, game.particles)
+    for (const p of game.particles) if (p.life) updateParticle(p)
+    calculateCameraPos(game.player, map)
+    drawFrame(swap, true, theFont)
+
+    const a0 = game.player.actor
+    // quit to menu
+    if (key[KEY.ESC]) { key[KEY.ESC] = false; yield* fadeOutPal(100); return }
+    // death: ragdoll fell off the bottom
+    if (a0.status === AC_DEAD && a0.y > 160) { yield* fadeOutPal(100); return }
+    // win: exit reached
+    if (map.win_conditions && (map.win_conditions_fullfilled & map.win_conditions) === map.win_conditions) {
+      for (let i = 0; i < 40; i++) yield
+      yield* fadeOutPal(100)
+      return
+    }
+    yield
   }
 }
 
 main().catch((e) => {
   console.error(e)
-  document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f44;position:fixed;top:0;left:0">${e}</pre>`)
+  document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f44;position:fixed;top:0;left:0">${e}\n${e.stack ?? ''}</pre>`)
 })

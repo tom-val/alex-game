@@ -9,7 +9,10 @@ export interface Assets {
   data: Map<string, BITMAP>
   a45: Map<string, BITMAP>
   fonts: Map<string, Font>
+  maps: Uint8Array[] // raw "AX4MAP" blobs, one per level, in order
 }
+
+interface RawMap { type: string; data: string }
 
 interface Frame { offset: number; w: number; h: number }
 
@@ -64,18 +67,23 @@ function buildFonts(json: Record<string, FontJson>): Map<string, Font> {
 }
 
 export async function loadAssets(): Promise<Assets> {
-  const [palette, dataFrames, a45Frames, fontsJson, dataBin, a45Bin] = await Promise.all([
+  const [palette, dataFrames, a45Frames, fontsJson, dataBin, a45Bin, mapsRaw] = await Promise.all([
     getJSON<RGB[]>('palette.json'),
     getJSON<Record<string, Frame>>('data.frames.json'),
     getJSON<Record<string, Frame>>('a45.frames.json'),
     getJSON<Record<string, FontJson>>('fonts.json'),
     getBuf('data.atlas.bin'),
     getBuf('a45.atlas.bin'),
+    getJSON<RawMap[]>('maps.raw.json'),
   ])
+  const maps = mapsRaw
+    .filter((o) => o.type === 'MAP ')
+    .map((o) => Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0)))
   return {
     palette,
     data: buildAtlas(dataBin, dataFrames),
     a45: buildAtlas(a45Bin, a45Frames),
     fonts: buildFonts(fontsJson),
+    maps,
   }
 }

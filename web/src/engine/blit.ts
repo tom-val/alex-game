@@ -82,6 +82,58 @@ export function drawSpriteTinted(
   }
 }
 
+// masked_blit: like blit but palette index 0 is transparent (used for water surface).
+export function maskedBlit(
+  src: BITMAP, dst: BITMAP,
+  sx: number, sy: number, dx: number, dy: number, w: number, h: number,
+): void {
+  if (sx < 0) { w += sx; dx -= sx; sx = 0 }
+  if (sy < 0) { h += sy; dy -= sy; sy = 0 }
+  if (sx + w > src.w) w = src.w - sx
+  if (sy + h > src.h) h = src.h - sy
+  if (dx < dst.cl) { const d = dst.cl - dx; w -= d; sx += d; dx = dst.cl }
+  if (dy < dst.ct) { const d = dst.ct - dy; h -= d; sy += d; dy = dst.ct }
+  if (dx + w > dst.cr) w = dst.cr - dx
+  if (dy + h > dst.cb) h = dst.cb - dy
+  if (w <= 0 || h <= 0) return
+  for (let y = 0; y < h; y++) {
+    const srow = src.line[sy + y]
+    const drow = dst.line[dy + y]
+    for (let x = 0; x < w; x++) {
+      const px = srow[sx + x]
+      if (px !== 0) drow[dx + x] = px
+    }
+  }
+}
+
+// rotate_sprite: draw `spr` rotated by `angleFixed` (Allegro binary angle, 16.16
+// fixed, 256<<16 = full turn) about its center, top-left nominally at (x,y).
+// Index 0 transparent. `vflip` mirrors the source vertically first.
+export function rotateSprite(
+  dst: BITMAP, spr: BITMAP, x: number, y: number, angleFixed: number, vflip = false,
+): void {
+  const w = spr.w, h = spr.h
+  const ang = (angleFixed / 65536) * (Math.PI / 128) // 256 units = 2*PI
+  const cos = Math.cos(ang), sin = Math.sin(ang)
+  const cx = x + w / 2, cy = y + h / 2
+  const R = Math.ceil(Math.hypot(w, h) / 2) + 1
+  for (let oy = -R; oy <= R; oy++) {
+    for (let ox = -R; ox <= R; ox++) {
+      const dxp = (cx + ox) | 0
+      const dyp = (cy + oy) | 0
+      if (dxp < dst.cl || dxp >= dst.cr || dyp < dst.ct || dyp >= dst.cb) continue
+      const sxf = ox * cos + oy * sin + w / 2
+      const syf = -ox * sin + oy * cos + h / 2
+      const sx = Math.floor(sxf)
+      let sy = Math.floor(syf)
+      if (sx < 0 || sx >= w || sy < 0 || sy >= h) continue
+      if (vflip) sy = h - 1 - sy
+      const px = spr.line[sy][sx]
+      if (px !== 0) dst.line[dyp][dxp] = px
+    }
+  }
+}
+
 // stretch_blit: opaque scaled copy (used to present, but we present via canvas;
 // kept for in-game scaled draws like the shooter intro).
 export function stretchBlit(
