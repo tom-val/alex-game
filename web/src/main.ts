@@ -11,7 +11,11 @@ import { blit, drawSprite, drawSpriteTinted } from './engine/blit'
 import { clearToColor, rectfill } from './engine/primitives'
 import { textout, type Font } from './engine/text'
 import { fcos, itofix, fixtoi } from './engine/fixed'
-import { playSound, SMPL_MENU, SMPL_A_DIE } from './engine/sound'
+import {
+  playSound, SMPL_MENU, SMPL_A_DIE,
+  startMusic, stopMusic, MOD_MENU_SONG, MOD_LEVEL_SONG, MOD_BOSS_SONG, MOD_PLAYER_DIES, MOD_GAME_OVER, MOD_LEVEL_DONE,
+} from './engine/sound'
+import { initAudio } from './engine/audio'
 import { Scroller } from './game/scroller'
 import { fadeInPal, fadeOutPal } from './game/fades'
 import { game } from './game/state'
@@ -43,6 +47,10 @@ async function main(): Promise<void> {
   installKeyboard()
   canvas.focus()
   window.addEventListener('pointerdown', () => canvas.focus())
+  // browsers require a user gesture before audio can start
+  const startAudio = () => { void initAudio() }
+  window.addEventListener('keydown', startAudio, { once: true })
+  window.addEventListener('pointerdown', startAudio, { once: true })
 
   const a = await loadAssets()
   theFont = a.fonts.get('data:THE_FONT')!
@@ -109,6 +117,7 @@ function* boot(swap: BITMAP, a: Assets): Generator {
 
 function* titleMenu(swap: BITMAP, a: Assets): Generator<unknown, number, unknown> {
   let tick = 0
+  startMusic(MOD_MENU_SONG)
   drawTitle(swap, a, tick)
   yield* fadeInPal(100)
 
@@ -176,12 +185,15 @@ function* playLevel(swap: BITMAP, a: Assets, level: number): Generator {
   map.offset_x = game.player.actor.direction ? clamp(px - 60, 0, maxOff) : clamp(px - 85, 0, maxOff)
   resetCamera()
 
+  startMusic(map.boss_level ? MOD_BOSS_SONG : MOD_LEVEL_SONG)
+
   drawFrame(swap, true, theFont)
   yield* fadeInPal(100)
 
   // ?demo auto-drives Alex (walk right + periodic hops) for quick visual checks
   const demo = new URLSearchParams(location.search).has('demo')
   let frame = 0
+  let deathMusic = false
   const a0 = game.player.actor
   for (;;) {
     if (demo) {
@@ -191,6 +203,12 @@ function* playLevel(swap: BITMAP, a: Assets, level: number): Generator {
     }
 
     updatePlayer()
+
+    // death stinger / game-over music (once)
+    if (a0.status === AC_DEAD && !deathMusic) {
+      startMusic(game.player.lives ? MOD_PLAYER_DIES : MOD_GAME_OVER)
+      deathMusic = true
+    }
 
     // pit death
     if (a0.y > 160) {
@@ -231,6 +249,7 @@ function* playLevel(swap: BITMAP, a: Assets, level: number): Generator {
     // quit to menu
     if (key[KEY.ESC]) { key[KEY.ESC] = false; yield* fadeOutPal(100); return }
     if (won) {
+      startMusic(MOD_LEVEL_DONE)
       for (let i = 0; i < 40; i++) yield
       yield* fadeOutPal(100)
       return

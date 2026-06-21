@@ -1,5 +1,6 @@
-// Sound effect ids (main.h) + playback. Audio wiring lands in M8; for now
-// playSound is a no-op so all gameplay call sites can be in place.
+// Sound effect ids (main.h) + a thin, Node-safe facade over an audio backend.
+// The real WebAudio/chiptune backend (audio.ts) registers itself at runtime via
+// setAudioBackend(); in headless tests the backend stays null and calls no-op.
 export const SMPL_STARTUP = 0
 export const SMPL_POINT = 1
 export const SMPL_JUMP = 2
@@ -26,12 +27,49 @@ export const SMPL_SHIP = 23
 export const SMPL_TALK = 24
 export const SMPL_BEAM = 25
 
-export function playSound(_id: number): void {
-  // M8: route to WebAudio sample playback.
+// music module pattern orders (main.h MOD_*; into the MSC_GAME module)
+export const MOD_INTRO_SONG = 0x00
+export const MOD_MENU_SONG = 0x08
+export const MOD_BOSS_SONG = 0x0c
+export const MOD_OUTRO_SONG = 0x11
+export const MOD_PLAYER_DIES = 0x1a
+export const MOD_LEVEL_DONE = 0x1b
+export const MOD_GAME_OVER = 0x1c
+export const MOD_LEVEL_SONG = 0x1d
+
+// volumes from alex4.ini (0..255)
+export const SAMPLE_VOLUME = 50
+export const MUSIC_VOLUME = 120
+
+export interface AudioBackend {
+  playSample(id: number, vol: number, pan: number, freq: number, loop: number): void
+  stopSample(id: number): void
+  adjustSampleByPos(id: number, x: number): void
+  startMusic(order: number): void
+  stopMusic(): void
 }
 
-// Positional / looping SFX variants (M8). No-ops for now so call sites are in place.
-export function playSoundId(_id: number): void {}
-export function playSoundIdEx(_id: number, _vol: number, _freq: number, _loop: number): void {}
-export function adjustSoundIdEx(_id: number, _x: number): void {}
-export function stopSoundId(_id: number): void {}
+let backend: AudioBackend | null = null
+let currentMusicOrder = -1
+
+export function setAudioBackend(b: AudioBackend | null): void {
+  backend = b
+  // resume whatever music the current screen asked for before audio was ready
+  if (b && currentMusicOrder >= 0) b.startMusic(currentMusicOrder)
+}
+
+// play_sound / play_sound_id: default settings (vol = sample_volume, centered).
+export function playSound(id: number): void { backend?.playSample(id, SAMPLE_VOLUME, 128, 1000, 0) }
+export function playSoundId(id: number): void { backend?.playSample(id, SAMPLE_VOLUME, 128, 1000, 0) }
+
+// play_sound_id_ex: v = sample_volume * vol/100
+export function playSoundIdEx(id: number, vol: number, freq: number, loop: number): void {
+  backend?.playSample(id, (SAMPLE_VOLUME * vol) / 100, 128, freq, loop)
+}
+
+export function adjustSoundIdEx(id: number, x: number): void { backend?.adjustSampleByPos(id, x) }
+export function stopSoundId(id: number): void { backend?.stopSample(id) }
+
+export function startMusic(order: number): void { currentMusicOrder = order; backend?.startMusic(order) }
+export function stopMusic(): void { currentMusicOrder = -1; backend?.stopMusic() }
+export function pollMusic(): void { /* the worklet runs on its own thread */ }
