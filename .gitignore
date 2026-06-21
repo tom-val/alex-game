@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Emscripten / build output
+/build/
+*.o
+*.wasm
+*.wasm.map
+
+# Emscripten SDK (if installed inside the repo)
+/emsdk/
+
+# Node
+node_modules/
