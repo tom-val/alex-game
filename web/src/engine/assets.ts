@@ -8,13 +8,15 @@ export interface Assets {
   palette: RGB[]
   data: Map<string, BITMAP>
   a45: Map<string, BITMAP>
+  dataByIndex: (BITMAP | undefined)[] // datafile object index -> bitmap (like the C data[])
+  a45ByIndex: (BITMAP | undefined)[]
   fonts: Map<string, Font>
   maps: Uint8Array[] // raw "AX4MAP" blobs, one per level, in order
 }
 
 interface RawMap { type: string; data: string }
 
-interface Frame { offset: number; w: number; h: number }
+interface Frame { offset: number; w: number; h: number; index: number }
 
 const BASE = import.meta.env.BASE_URL
 
@@ -30,13 +32,18 @@ async function getBuf(p: string): Promise<Uint8Array> {
   return new Uint8Array(await r.arrayBuffer())
 }
 
-function buildAtlas(bin: Uint8Array, frames: Record<string, Frame>): Map<string, BITMAP> {
-  const m = new Map<string, BITMAP>()
+function buildAtlas(
+  bin: Uint8Array, frames: Record<string, Frame>,
+): { byName: Map<string, BITMAP>; byIndex: (BITMAP | undefined)[] } {
+  const byName = new Map<string, BITMAP>()
+  const byIndex: (BITMAP | undefined)[] = []
   for (const [name, f] of Object.entries(frames)) {
     // share the atlas buffer (sprites are read-only); line[] views are relative.
-    m.set(name, new BITMAP(f.w, f.h, bin.subarray(f.offset, f.offset + f.w * f.h)))
+    const bmp = new BITMAP(f.w, f.h, bin.subarray(f.offset, f.offset + f.w * f.h))
+    byName.set(name, bmp)
+    byIndex[f.index] = bmp
   }
-  return m
+  return { byName, byIndex }
 }
 
 interface FontJsonGlyph { code: number; w: number; h: number; mono: number; bitmap?: number[][]; indices?: string }
@@ -79,10 +86,14 @@ export async function loadAssets(): Promise<Assets> {
   const maps = mapsRaw
     .filter((o) => o.type === 'MAP ')
     .map((o) => Uint8Array.from(atob(o.data), (c) => c.charCodeAt(0)))
+  const dataAtlas = buildAtlas(dataBin, dataFrames)
+  const a45Atlas = buildAtlas(a45Bin, a45Frames)
   return {
     palette,
-    data: buildAtlas(dataBin, dataFrames),
-    a45: buildAtlas(a45Bin, a45Frames),
+    data: dataAtlas.byName,
+    a45: a45Atlas.byName,
+    dataByIndex: dataAtlas.byIndex,
+    a45ByIndex: a45Atlas.byIndex,
     fonts: buildFonts(fontsJson),
     maps,
   }

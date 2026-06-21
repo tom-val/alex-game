@@ -10,6 +10,7 @@ import type { Tactor } from './actor'
 
 export interface GameState {
   data: Map<string, BITMAP>
+  dataByIndex: (BITMAP | undefined)[]
   map: Tmap | null
   player: Tplayer
   ctrl: Tcontrol

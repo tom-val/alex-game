@@ -29,3 +29,9 @@ export const SMPL_BEAM = 25
 export function playSound(_id: number): void {
   // M8: route to WebAudio sample playback.
 }
+
+// Positional / looping SFX variants (M8). No-ops for now so call sites are in place.
+export function playSoundId(_id: number): void {}
+export function playSoundIdEx(_id: number, _vol: number, _freq: number, _loop: number): void {}
+export function adjustSoundIdEx(_id: number, _x: number): void {}
+export function stopSoundId(_id: number): void {}

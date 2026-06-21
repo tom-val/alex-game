@@ -273,7 +273,7 @@ function buildAtlas(objects) {
   for (const o of objects) {
     if (o.typeStr !== 'BMP ') continue
     const { w, h, indices } = decodeBitmap(o.payload)
-    frames[o.name] = { offset, w, h }
+    frames[o.name] = { offset, w, h, index: o.index }
     chunks.push(indices)
     offset += indices.length
   }

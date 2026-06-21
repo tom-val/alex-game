@@ -7,6 +7,7 @@ import { textprintf, textprintfRight, type Font } from '../engine/text'
 import { timer } from '../engine/timer'
 import { drawMap } from './map'
 import { drawPlayer } from './player'
+import { drawActor } from './actor'
 import { drawBullet } from './bullet'
 import { drawParticle } from './particle'
 import { game } from './state'
@@ -44,13 +45,13 @@ export function drawFrame(bmp: BITMAP, statusBar: boolean, font: Font): void {
   // map
   drawMap(bmp, m, 0, 0, 160, 120, data, gc)
 
-  // actors (M4) + particles
-  for (const a of game.actors) {
-    if (a.active) {
-      // draw_actor placeholder until the actor system lands (M4)
-    }
+  // actors (enemies; actor[0] is the player, drawn separately below)
+  for (let i = 1; i < game.actors.length; i++) {
+    const a = game.actors[i]
+    if (a.active) drawActor(bmp, a, a.x - ox, a.y)
   }
-  for (const pt of game.particles) if (pt.life) drawParticle(bmp, pt, ox, 0, data)
+  // particles
+  for (const pt of game.particles) if (pt.life) drawParticle(bmp, pt, ox, 0, game.dataByIndex)
 
   // player
   drawPlayer(bmp, game.player, game.player.actor.x - ox, game.player.actor.y)

@@ -6,13 +6,13 @@
   "description": "Browser port of Alex the Allegator 4 (GPL-2.0-or-later)",
   "license": "GPL-2.0-or-later",
   "scripts": {
-    "extract": "node tools/extract.mjs",
-    "predev": "node tools/extract.mjs",
+    "extract": "node tools/extract.mjs && node tools/gen-constants.mjs",
+    "predev": "npm run extract",
     "dev": "vite",
-    "prebuild": "node tools/extract.mjs",
+    "prebuild": "npm run extract",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "tsx tools/physics-test.mts"
+    "test": "tsx tools/physics-test.mts && tsx tools/combat-test.mts"
   },
   "devDependencies": {
     "tsx": "^4.22.4",

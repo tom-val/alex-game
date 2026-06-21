@@ -8,7 +8,7 @@ import { makePlayer, newGame, initPlayer, countCollectibles, updatePlayer } from
 import { initControl } from '../src/game/control.ts'
 import { makeBullets } from '../src/game/bullet.ts'
 import { makeParticles } from '../src/game/particle.ts'
-import { makeActor } from '../src/game/actor.ts'
+import { makeActorObj } from '../src/game/actor.ts'
 import { game } from '../src/game/state.ts'
 import { key, KEY } from '../src/engine/input.ts'
 import { tick } from '../src/engine/timer.ts'
@@ -24,14 +24,17 @@ const mapBytes = Uint8Array.from(Buffer.from(maps[0].data, 'base64'))
 // minimal sprite map so any incidental lookups don't crash (we never draw here)
 const data = new Map<string, BITMAP>()
 
+const dataByIndex: (BITMAP | undefined)[] = []
 const map = parseMap(mapBytes)
 game.data = data
+game.dataByIndex = dataByIndex
 game.map = map
-game.player = makePlayer(data)
+game.player = makePlayer(dataByIndex)
 game.ctrl = initControl()
 game.bullets = makeBullets()
 game.particles = makeParticles()
-game.actors = Array.from({ length: 64 }, () => makeActor(data))
+game.actors = Array.from({ length: 64 }, () => makeActorObj(dataByIndex))
+game.actors[0] = game.player.actor
 
 newGame(game.player, true)
 initPlayer(game.player, map)

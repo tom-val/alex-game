@@ -9,8 +9,9 @@ import {
   SMPL_CHERRY, SMPL_XTRALIFE, SMPL_A_DIE, SMPL_CRUSH, SMPL_SPIN,
 } from '../engine/sound'
 import {
-  Tactor, makeActor, animateActor, AC_NORM, AC_EAT, AC_FULL, AC_SPIT, AC_DEAD, AC_BALL,
+  Tactor, makeActorObj, animateActor, AC_NORM, AC_EAT, AC_FULL, AC_SPIT, AC_DEAD, AC_BALL,
 } from './actor'
+import { D } from './data-index'
 import {
   Tmap, isGround, mapPos, itemAt, typeAt, maskAt, setItem,
   setTile, setMask, setType,
@@ -40,8 +41,8 @@ export interface Tplayer {
   stars_taken: number
 }
 
-export function makePlayer(data: Map<string, BITMAP>): Tplayer {
-  const actor = makeActor(data)
+export function makePlayer(data: (BITMAP | undefined)[]): Tplayer {
+  const actor = makeActorObj(data)
   actor.active = 1
   return {
     actor, score: 0, jumping: 0, jump_pressed: 0, eat_pressed: 0, eat_counter: 0,
@@ -56,7 +57,7 @@ export function newGame(p: Tplayer, reset: boolean): void {
   p.eat_counter = 0
   const a = p.actor
   a.active = 1
-  a.frames = ['HERO000', 'HERO001', 'HERO002', 'HERO003', 'HERO_NORM']
+  a.frames = [D.HERO000, D.HERO001, D.HERO002, D.HERO003, D.HERO_NORM]
   a.num_frames = 4
   a.frame = 0
   a.anim_counter = 0
@@ -116,7 +117,6 @@ export function updatePlayer(): void {
   const a = p.actor
   const m = game.map!
   const ctrl = game.ctrl
-  const data = game.data
   const oldX = a.x
   let x1: number, x2: number
   if (a.direction) { x1 = 2; x2 = 10 } else { x1 = 13; x2 = 6 }
@@ -137,7 +137,7 @@ export function updatePlayer(): void {
       p.eat_pressed = 1
       if (p.ammo) {
         const b = getFreeBullet(game.bullets)
-        const egg2 = data.get('EGG2')
+        const egg2 = game.dataByIndex[D.EGG2]
         if (b && egg2) {
           setBullet(b, a.x + 7, a.y - 14, a.direction ? 4 : -4, 0, egg2, 0)
           p.ammo--
@@ -229,14 +229,14 @@ export function updatePlayer(): void {
         ate(); p.score += 100; p.stars_taken++; playSound(SMPL_STAR)
         if (p.stars === p.stars_taken) {
           const pt = getFreeParticle(game.particles)
-          if (pt) setParticle(pt, (tx << 4) + 4, ty << 4, 0, -0.5, 0, 50, 'ALL100')
+          if (pt) setParticle(pt, (tx << 4) + 4, ty << 4, 0, -0.5, 0, 50, D.ALL100)
         }
       }
       if (item === MAP_CHERRY) {
         ate(); p.score += 10; p.cherries_taken++; playSound(SMPL_CHERRY)
         if (p.cherries === p.cherries_taken) {
           const pt = getFreeParticle(game.particles)
-          if (pt) setParticle(pt, (tx << 4) + 8, ty << 4, 0, -0.5, 0, 50, 'ALL100')
+          if (pt) setParticle(pt, (tx << 4) + 8, ty << 4, 0, -0.5, 0, 50, D.ALL100)
         }
       } else if (item === MAP_1UP) {
         createBurst(game.particles, (tx << 4) + 7, (ty << 4) + 7, 4, 32, 0, -1)
@@ -285,22 +285,21 @@ export function updatePlayer(): void {
 // draw_player (player.c)
 export function drawPlayer(bmp: BITMAP, p: Tplayer, x: number, y: number): void {
   const a = p.actor
-  const data = a.data
-  const spr = (n: string) => data.get(n)!
+  const spr = (idx: number) => a.data[idx]!
   if (p.wounded && (timer.game_count % 2)) return
 
   if (a.status === AC_DEAD) {
-    drawSpriteVFlip(bmp, spr('HERO_JUMP'), x, y - 32)
-    drawSpriteVFlip(bmp, spr('HERO_NORM'), x, y - 16)
+    drawSpriteVFlip(bmp, spr(D.HERO_JUMP), x, y - 32)
+    drawSpriteVFlip(bmp, spr(D.HERO_NORM), x, y - 16)
   } else if (a.status === AC_BALL) {
-    if (!a.direction) rotateSprite(bmp, spr('HERO_BALL'), x, y - 16, itofix(p.angle))
-    else rotateSprite(bmp, spr('HERO_BALL'), x, y - 16, itofix(p.angle + 128), true)
+    if (!a.direction) rotateSprite(bmp, spr(D.HERO_BALL), x, y - 16, itofix(p.angle))
+    else rotateSprite(bmp, spr(D.HERO_BALL), x, y - 16, itofix(p.angle + 128), true)
   } else if (a.status !== AC_EAT) {
     let head: BITMAP
-    if (a.status === AC_FULL) head = spr('HERO_FULL')
-    else if (a.status === AC_SPIT) head = spr('HERO_SPIT')
-    else head = spr('HERO_NORM')
-    const body = p.jumping ? spr('HERO_JUMP') : spr(a.frames[a.frame])
+    if (a.status === AC_FULL) head = spr(D.HERO_FULL)
+    else if (a.status === AC_SPIT) head = spr(D.HERO_SPIT)
+    else head = spr(D.HERO_NORM)
+    const body = p.jumping ? spr(D.HERO_JUMP) : spr(a.frames[a.frame])
     if (a.direction) {
       drawSpriteHFlip(bmp, body, x, y - 16)
       drawSpriteHFlip(bmp, head, x, y - 16)
@@ -310,11 +309,11 @@ export function drawPlayer(bmp: BITMAP, p: Tplayer, x: number, y: number): void 
     }
   } else {
     if (!p.jumping) {
-      if (a.direction) drawSpriteHFlip(bmp, spr('HERO_EAT'), x, y - 16)
-      else drawSprite(bmp, spr('HERO_EAT'), x - 16, y - 16)
+      if (a.direction) drawSpriteHFlip(bmp, spr(D.HERO_EAT), x, y - 16)
+      else drawSprite(bmp, spr(D.HERO_EAT), x - 16, y - 16)
     } else {
-      const head = spr('HERO_SPIT')
-      const body = spr('HERO_JUMP')
+      const head = spr(D.HERO_SPIT)
+      const body = spr(D.HERO_JUMP)
       if (a.direction) {
         drawSpriteHFlip(bmp, body, x, y - 16)
         drawSpriteHFlip(bmp, head, x, y - 16)

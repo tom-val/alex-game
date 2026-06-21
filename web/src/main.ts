@@ -11,17 +11,17 @@ import { blit, drawSprite, drawSpriteTinted } from './engine/blit'
 import { clearToColor, rectfill } from './engine/primitives'
 import { textout, type Font } from './engine/text'
 import { fcos, itofix, fixtoi } from './engine/fixed'
-import { playSound, SMPL_MENU } from './engine/sound'
+import { playSound, SMPL_MENU, SMPL_A_DIE } from './engine/sound'
 import { Scroller } from './game/scroller'
 import { fadeInPal, fadeOutPal } from './game/fades'
 import { game } from './game/state'
-import { makePlayer, newGame, initPlayer, countCollectibles, updatePlayer } from './game/player'
+import { makePlayer, newGame, initPlayer, countCollectibles, updatePlayer, killPlayer } from './game/player'
 import { initControl } from './game/control'
 import { makeBullets, resetBullets, updateBulletWithMap } from './game/bullet'
 import { makeParticles, resetParticles, updateParticle } from './game/particle'
-import { makeActor } from './game/actor'
-import { AC_DEAD } from './game/actor'
-import { parseMap, MAP_WIN_EXIT } from './game/map'
+import { makeActorObj, updateActorWithMap, AC_DEAD } from './game/actor'
+import { initMap, checkBulletsWithEnemies, checkAlexWithEnemies, checkBulletsWithAlex, updateWinConditions } from './game/combat'
+import { parseMap, MAP_GUARD1, MAP_GUARD2 } from './game/map'
 import { calculateCameraPos, resetCamera } from './game/camera'
 import { drawFrame } from './game/render'
 
@@ -56,7 +56,7 @@ async function main(): Promise<void> {
   setPalette(live)
 
   setupGame(a)
-  if (import.meta.env.DEV) (window as unknown as { __alex: unknown }).__alex = { game }
+  if (import.meta.env.DEV) (window as unknown as { __alex: unknown }).__alex = { game, key, KEY }
   scroller = new Scroller(theFont, MSG, 160, 10, true)
 
   const swap = createBitmap(160, 120)
@@ -65,12 +65,14 @@ async function main(): Promise<void> {
 
 function setupGame(a: Assets): void {
   game.data = a.data
+  game.dataByIndex = a.dataByIndex
   game.map = null
-  game.player = makePlayer(a.data)
+  game.player = makePlayer(a.dataByIndex)
   game.ctrl = initControl()
   game.bullets = makeBullets()
   game.particles = makeParticles()
-  game.actors = Array.from({ length: 64 }, () => makeActor(a.data))
+  game.actors = Array.from({ length: 64 }, () => makeActorObj(a.dataByIndex))
+  game.actors[0] = game.player.actor // the player IS actor[0]
 }
 
 function* boot(swap: BITMAP, a: Assets): Generator {
@@ -163,10 +165,10 @@ function* playLevel(swap: BITMAP, a: Assets, level: number): Generator {
   game.map = map
   resetBullets(game.bullets)
   resetParticles(game.particles)
-  for (const ac of game.actors) ac.active = 0
 
   newGame(game.player, true)
   initPlayer(game.player, map)
+  initMap(map)                     // spawn enemies, set num_enemies/win flags
   countCollectibles(game.player, map)
 
   const maxOff = map.width * 16 - 160
@@ -180,25 +182,55 @@ function* playLevel(swap: BITMAP, a: Assets, level: number): Generator {
   // ?demo auto-drives Alex (walk right + periodic hops) for quick visual checks
   const demo = new URLSearchParams(location.search).has('demo')
   let frame = 0
+  const a0 = game.player.actor
   for (;;) {
     if (demo) {
       key[KEY.RIGHT] = true
       key[KEY.ALT] = (frame % 130) < 3
       frame++
     }
+
     updatePlayer()
-    for (const b of game.bullets) if (b.exist) updateBulletWithMap(b, map, game.particles)
-    for (const p of game.particles) if (p.life) updateParticle(p)
+
+    // pit death
+    if (a0.y > 160) {
+      if (a0.status !== AC_DEAD) {
+        killPlayer(game.player)
+        a0.y = 150
+        a0.dy = -20
+        playSound(SMPL_A_DIE)
+      } else {
+        yield* fadeOutPal(100)
+        return
+      }
+    }
+
     calculateCameraPos(game.player, map)
+
+    // actors: guards always update; others only when on-screen
+    for (let i = 1; i < game.actors.length; i++) {
+      const ac = game.actors[i]
+      if (!ac.active) continue
+      if (ac.type === MAP_GUARD1 || ac.type === MAP_GUARD2) updateActorWithMap(ac, map)
+      else if (ac.x > map.offset_x - 32 && ac.x < map.offset_x + 160 + 32) updateActorWithMap(ac, map)
+    }
+
+    // deferred velocity injection from collisions (stomps/bounces)
+    if (game.player.dy) { a0.dy = game.player.dy; game.player.dy = 0 }
+
+    for (const p of game.particles) if (p.life) updateParticle(p)
+    for (const b of game.bullets) if (b.exist) updateBulletWithMap(b, map, game.particles)
+
+    checkBulletsWithEnemies()
+    checkAlexWithEnemies()
+    checkBulletsWithAlex()
+
+    const won = updateWinConditions(map)
     drawFrame(swap, true, theFont)
 
-    const a0 = game.player.actor
     // quit to menu
     if (key[KEY.ESC]) { key[KEY.ESC] = false; yield* fadeOutPal(100); return }
-    // death: ragdoll fell off the bottom
-    if (a0.status === AC_DEAD && a0.y > 160) { yield* fadeOutPal(100); return }
-    // win: exit reached
-    if (map.win_conditions && (map.win_conditions_fullfilled & map.win_conditions) === map.win_conditions) {
+    if (won) {
       for (let i = 0; i < 40; i++) yield
       yield* fadeOutPal(100)
       return

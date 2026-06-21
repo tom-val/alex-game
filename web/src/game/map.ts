@@ -86,6 +86,14 @@ export function isGround(sm: Tmap, x: number, y: number): number {
   return 0
 }
 
+// adjust_ypos: walk y by `dy` while on/off ground; returns the delta (map.c).
+export function adjustYpos(sm: Tmap, x: number, y: number, ground: number, dy: number): number {
+  const oy = y
+  if (ground) while (isGround(sm, x, y)) y += dy
+  else while (!isGround(sm, x, y)) y += dy
+  return y - oy
+}
+
 // draw_map: draws the visible 11x7 tile window from the tileset `data`.
 export function drawMap(
   bmp: BITMAP, sm: Tmap, dx: number, dy: number, w: number, h: number,
