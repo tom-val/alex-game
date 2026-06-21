@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Alex the Allegator 4</title>
+    <style>
+      html, body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      #screen {
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        background: #000;
+        /* scaled by JS to an integer multiple of 160x120 */
+      }
+      #screen:focus { outline: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="screen" width="640" height="480" tabindex="0"></canvas>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "alex4-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser port of Alex the Allegator 4 (GPL-2.0-or-later)",
+  "license": "GPL-2.0-or-later",
+  "scripts": {
+    "extract": "node tools/extract.mjs",
+    "predev": "node tools/extract.mjs",
+    "dev": "vite",
+    "prebuild": "node tools/extract.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vite": "^6.0.7"
+  }
+}
