@@ -84,6 +84,16 @@ export function circlefill(b: BITMAP, cx: number, cy: number, r: number, c: numb
   }
 }
 
+// transform_bitmap: lighten/darken a 4-color bitmap, clamping each pixel to 1..4
+// (used for the darkened pause/cutscene backdrops).
+export function transformBitmap(b: BITMAP, steps: number): void {
+  const d = b.data
+  for (let i = 0; i < d.length; i++) {
+    const c = d[i] + steps
+    d[i] = c < 1 ? 1 : c > 4 ? 4 : c
+  }
+}
+
 export function circle(b: BITMAP, cx: number, cy: number, r: number, c: number): void {
   let x = 0
   let y = r

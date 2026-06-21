@@ -134,6 +134,25 @@ export function rotateSprite(
   }
 }
 
+// stretch_sprite: masked scaled copy (index 0 transparent), used by the
+// level-select big number.
+export function stretchSprite(
+  dst: BITMAP, src: BITMAP, dxp: number, dyp: number, dw: number, dh: number,
+): void {
+  for (let y = 0; y < dh; y++) {
+    const yy = dyp + y
+    if (yy < dst.ct || yy >= dst.cb) continue
+    const srow = src.line[(y * src.h / dh) | 0]
+    const drow = dst.line[yy]
+    for (let x = 0; x < dw; x++) {
+      const xx = dxp + x
+      if (xx < dst.cl || xx >= dst.cr) continue
+      const px = srow[(x * src.w / dw) | 0]
+      if (px !== 0) drow[xx] = px
+    }
+  }
+}
+
 // stretch_blit: opaque scaled copy (used to present, but we present via canvas;
 // kept for in-game scaled draws like the shooter intro).
 export function stretchBlit(

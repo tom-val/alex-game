@@ -47,6 +47,8 @@ export interface AudioBackend {
   adjustSampleByPos(id: number, x: number): void
   startMusic(order: number): void
   stopMusic(): void
+  pauseMusic(): void
+  resumeMusic(): void
 }
 
 let backend: AudioBackend | null = null
@@ -72,4 +74,6 @@ export function stopSoundId(id: number): void { backend?.stopSample(id) }
 
 export function startMusic(order: number): void { currentMusicOrder = order; backend?.startMusic(order) }
 export function stopMusic(): void { currentMusicOrder = -1; backend?.stopMusic() }
+export function pauseMusic(): void { backend?.pauseMusic() }
+export function resumeMusic(): void { backend?.resumeMusic() }
 export function pollMusic(): void { /* the worklet runs on its own thread */ }

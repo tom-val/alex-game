@@ -12,7 +12,7 @@
     "prebuild": "npm run extract",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "tsx tools/physics-test.mts && tsx tools/combat-test.mts"
+    "test": "tsx tools/physics-test.mts && tsx tools/combat-test.mts && tsx tools/flow-test.mts"
   },
   "devDependencies": {
     "tsx": "^4.22.4",

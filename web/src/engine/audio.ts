@@ -69,7 +69,7 @@ export async function initAudio(): Promise<void> {
     player.onError((e) => console.warn('[audio] music error', e))
   } catch (e) { console.warn('[audio] music init failed', e) }
 
-  setAudioBackend({ playSample, stopSample, adjustSampleByPos, startMusic, stopMusic })
+  setAudioBackend({ playSample, stopSample, adjustSampleByPos, startMusic, stopMusic, pauseMusic, resumeMusic })
 }
 
 export function audioState(): Record<string, unknown> {
@@ -130,4 +130,12 @@ function startMusic(order: number): void {
 
 function stopMusic(): void {
   if (player && moduleStarted) player.pause()
+}
+
+function pauseMusic(): void {
+  if (player && moduleStarted) player.pause()
+}
+
+function resumeMusic(): void {
+  if (player && moduleStarted) player.unpause()
 }
