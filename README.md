@@ -39,19 +39,30 @@ with the game is preserved at [`alex4src/license.txt`](alex4src/license.txt).
 The browser port is built on top of these sources; see the porting notes below as
 the work progresses.
 
-## Porting approach (work in progress)
+## The browser port
 
-The game is being compiled to WebAssembly with [Emscripten](https://emscripten.org).
-Rather than rewriting the game, the original C is compiled almost unchanged against a
-small compatibility layer that re-implements the subset of the Allegro 4 and DUMB
-APIs the game actually uses:
+The game is reimplemented from scratch in **TypeScript** (Canvas 2D + WebAudio),
+living in [`web/`](web/). The original C game logic and Allegro 4 / DUMB behavior
+are reproduced faithfully; the original art, sound, music and levels are extracted
+from the game's encrypted Allegro datafiles by an offline tool.
+
+```bash
+cd web && npm install && npm run dev    # http://localhost:5173
+```
+
+The port is **complete** — intro story, title menu, all 12 levels with enemies and
+both bosses, parallax, audio (SFX + the original `.mod` music), scoring, save/
+progression, high scores, the scripted ending, and the secret shooter bonus stage.
 
 * **Graphics** — an 8-bit paletted, 160×120 software framebuffer (the game's native
-  resolution) presented to an HTML `<canvas>`.
-* **Input** — keyboard (and optionally touch) mapped onto Allegro's `key[]` array.
-* **Timing** — Allegro's `install_int` timers driven by the browser animation loop
-  (50 Hz logic tick, as in the original).
-* **Audio** — Allegro `SAMPLE` playback plus DUMB module music, mixed and sent to
-  Web Audio.
-* **Data** — the original encrypted/compressed Allegro datafiles are read at runtime
-  by a vendored copy of Allegro's packfile/LZSS/datafile reader.
+  resolution) presented to an HTML `<canvas>`, integer-scaled and letterboxed.
+* **Input** — keyboard / gamepad mapped onto an Allegro-style `key[]` array.
+* **Timing** — a fixed 50 Hz logic tick driven by `requestAnimationFrame`; blocking
+  screens are reimplemented as generators that yield once per tick.
+* **Audio** — `SAMPLE` playback via WebAudio, module music via libopenmpt with
+  start-at-order seeking.
+* **Data** — the original password-encrypted, LZSS-compressed Allegro datafiles are
+  decoded by [`web/tools/extract.mjs`](web/tools/extract.mjs) into web assets.
+
+See [`docs/PORTING_SPEC.md`](docs/PORTING_SPEC.md) for the architecture and the
+milestone plan, and [`web/README.md`](web/README.md) to run it.

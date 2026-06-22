@@ -27,7 +27,18 @@ git-ignored.
 | `src/game/` | Gameplay subsystems (mirrors the original C: map, player, actors, …) |
 | `public/assets/` | Extractor output (generated) |
 
-## Status
+## Controls
 
-See [`../docs/PORTING_SPEC.md`](../docs/PORTING_SPEC.md) for the architecture and the
-milestone plan (M1 boot/title ✅ → … → full game).
+Arrows move · **Alt** jump · **Left Ctrl** shoot · **Esc** pause · **Enter/Space** confirm.
+A gamepad works too. In the level-select screen, **F1** enters the secret shooter
+bonus stage.
+
+## Status — complete
+
+The full game is ported: intro story → title menu → all 12 levels (enemies, both
+bosses, parallax, audio, scoring, save/progression) → high-score entry → scripted
+ending, plus the shooter bonus stage. See [`../docs/PORTING_SPEC.md`](../docs/PORTING_SPEC.md)
+for the architecture and milestone plan.
+
+`npm test` runs the headless verification suite (physics, combat, campaign flow,
+cutscene VM, high scores, shooter).
