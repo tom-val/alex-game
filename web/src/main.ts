@@ -10,6 +10,7 @@ import { drawSprite, drawSpriteTinted } from './engine/blit'
 import { clearToColor } from './engine/primitives'
 import { fadeOutPal } from './game/fades'
 import { initAudio } from './engine/audio'
+import { startMusic, stopMusic, MOD_INTRO_SONG } from './engine/sound'
 import { game } from './game/state'
 import { makePlayer } from './game/player'
 import { makeActorObj } from './game/actor'
@@ -79,8 +80,12 @@ function* boot(swap: BITMAP, a: Assets): Generator {
   }
   yield* fadeOutPal(100)
 
-  // intro cutscene (skippable with ESC), once per launch
-  if (!params.has('nointro')) yield* playScript(swap, a, a.scripts.intro)
+  // intro cutscene (skippable with ESC), once per launch, over the intro song
+  if (!params.has('nointro')) {
+    startMusic(MOD_INTRO_SONG)
+    yield* playScript(swap, a, a.scripts.intro)
+    stopMusic()
+  }
 
   // the menu/campaign loops forever
   for (;;) yield* doMainMenu(swap, a)
