@@ -6,6 +6,7 @@ import { loadAssets, type Assets } from './engine/assets'
 import { setPalette, setOrgPal, type RGB } from './engine/palette'
 import { runLoop } from './engine/loop'
 import { installKeyboard, key, KEY } from './engine/input'
+import { installTouch } from './engine/touch'
 import { drawSprite, drawSpriteTinted } from './engine/blit'
 import { clearToColor } from './engine/primitives'
 import { fadeOutPal } from './game/fades'
@@ -24,6 +25,7 @@ async function main(): Promise<void> {
   const canvas = document.getElementById('screen') as HTMLCanvasElement
   initScreen(canvas)
   installKeyboard()
+  installTouch()
   canvas.focus()
   window.addEventListener('pointerdown', () => canvas.focus())
   // browsers require a user gesture before audio can start

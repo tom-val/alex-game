@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>Alex the Allegator 4</title>
     <style>
       html, body {
@@ -13,18 +13,64 @@
         align-items: center;
         justify-content: center;
         overflow: hidden;
+        touch-action: none;
+        -webkit-user-select: none;
+        user-select: none;
       }
       #screen {
         image-rendering: pixelated;
         image-rendering: crisp-edges;
         background: #000;
-        /* scaled by JS to an integer multiple of 160x120 */
       }
       #screen:focus { outline: none; }
+
+      /* on-screen touch controls — shown only on touch devices */
+      #touch { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 10; }
+      @media (pointer: coarse) { #touch { display: block; } }
+      .tbtn {
+        pointer-events: auto;
+        position: absolute;
+        display: flex; align-items: center; justify-content: center;
+        font-family: system-ui, sans-serif; font-weight: 700;
+        color: rgba(20, 50, 20, 0.85);
+        background: rgba(190, 215, 170, 0.45);
+        border: 2px solid rgba(20, 50, 20, 0.35);
+        border-radius: 50%;
+        touch-action: none; -webkit-tap-highlight-color: transparent;
+      }
+      .tbtn.pressed { background: rgba(120, 160, 110, 0.7); }
+      /* d-pad (bottom-left), cross layout */
+      .dpad { position: absolute; left: 18px; bottom: 22px; width: 168px; height: 168px; }
+      .dpad .tbtn { width: 56px; height: 56px; font-size: 22px; }
+      .dpad .up    { left: 56px; top: 0; }
+      .dpad .left  { left: 0; top: 56px; }
+      .dpad .right { left: 112px; top: 56px; }
+      .dpad .down  { left: 56px; top: 112px; }
+      /* action buttons (bottom-right) */
+      .actions .tbtn { width: 72px; height: 72px; font-size: 26px; bottom: 30px; }
+      .actions .b { right: 110px; }
+      .actions .a { right: 24px; bottom: 64px; }
+      /* pause (top-right) */
+      .tbtn.esc { width: 44px; height: 44px; font-size: 20px; top: 16px; right: 16px; }
     </style>
   </head>
   <body>
     <canvas id="screen" width="640" height="480" tabindex="0"></canvas>
+
+    <div id="touch" aria-hidden="true">
+      <div class="dpad">
+        <div class="tbtn up"    data-key="up">▲</div>
+        <div class="tbtn left"  data-key="left">◀</div>
+        <div class="tbtn right" data-key="right">▶</div>
+        <div class="tbtn down"  data-key="down">▼</div>
+      </div>
+      <div class="actions">
+        <div class="tbtn b" data-key="b">B</div>
+        <div class="tbtn a" data-key="a">A</div>
+      </div>
+      <div class="tbtn esc" data-key="esc">❚❚</div>
+    </div>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
