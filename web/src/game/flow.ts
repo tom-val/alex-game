@@ -29,7 +29,8 @@ import { drawFrame, drawStatusBar, drawBackdrop } from './render'
 import { runScript, type ScriptDeps } from './script/script'
 import type { Tmap } from './map'
 import { Scroller } from './scroller'
-import { fadeInPal, fadeOutPal } from './fades'
+import { fadeInPal, fadeOutPal, wipePal } from './fades'
+import { runShooter } from '../shooter/shooter'
 import { pollControl, isFire, isJump, isLeft, isRight, isUp, isDown, isAny } from './control'
 import { type Toptions, loadOptions, saveOptions, MAX_LEVELS } from './options'
 import {
@@ -246,6 +247,7 @@ function* selectStartingLevel(swap: BITMAP, a: Assets): Generator<unknown, numbe
     if (isRight(game.ctrl) && startLevel < max && !counter) { startLevel++; playSound(SMPL_MENU) }
     if (isLeft(game.ctrl) && startLevel > 1 && !counter) { startLevel--; playSound(SMPL_MENU) }
     if (isJump(game.ctrl) || isFire(game.ctrl)) { playSound(SMPL_MENU); return startLevel }
+    if (key[KEY.F1]) { key[KEY.F1] = false; playSound(SMPL_MENU); return -100 } // secret: shooter
     if (keypressed()) {
       const c = readkey()
       if (c === 13 || c === 32) { playSound(SMPL_MENU); return startLevel }
@@ -301,10 +303,10 @@ function* byeBye(swap: BITMAP, a: Assets): Generator {
 
 
 // --- high-score name entry (get_player_name + get_string) ---
-function* getPlayerName(swap: BITMAP, a: Assets): Generator<unknown, string, unknown> {
-  const bg = a.data.get('INTRO_BG')
-  if (bg) blit(bg, swap, 0, 0, 0, 0, 160, 120); else clearToColor(swap, 4)
-  transformBitmap(swap, -1)
+function* getPlayerName(swap: BITMAP, a: Assets, useFont: Font = font, bg = a.data.get('INTRO_BG'), space = false): Generator<unknown, string, unknown> {
+  if (space) clearToColor(swap, 1)
+  if (bg) blit(bg, swap, 0, 0, 0, 0, 160, 120); else if (!space) clearToColor(swap, 4)
+  if (!space) transformBitmap(swap, -1)
   textoutOutlineCenter(swap, 'Congratulations,', 80, 8)
   textoutOutlineCenter(swap, "You've got", 80, 19)
   textoutOutlineCenter(swap, 'a high score!', 80, 30)
@@ -323,7 +325,7 @@ function* getPlayerName(swap: BITMAP, a: Assets): Generator<unknown, string, unk
   clearKeybuf()
   for (;;) {
     blit(base, swap, 0, 0, 0, 0, 160, 120)
-    textout(swap, font, s + letters[cur], 50, 80, 4)
+    textout(swap, useFont, s + letters[cur], 50, 80, 4)
 
     pollControl(game.ctrl)
     if (printDelay > 0) printDelay--
@@ -367,6 +369,18 @@ function* showScores(swap: BITMAP, a: Assets, space: boolean, table: Thisc[]): G
   }
   playSound(SMPL_MENU)
   yield* fadeOutPal(100)
+}
+
+// shooter end-of-game high score (the "space" table; uses SPACE_FONT + a45 bg)
+export function* shooterHiScore(swap: BITMAP, a: Assets, score: number): Generator<unknown, void, unknown> {
+  const post: Thisc = { level: 0, name: '', score }
+  if (!qualify(hiscores.space, post)) return
+  const spaceFont = a.fonts.get('a45:SPACE_FONT') ?? font
+  post.name = yield* getPlayerName(swap, a, spaceFont, a.a45.get('BG1'), true)
+  enterTable(hiscores.space, post)
+  sortTable(hiscores.space)
+  saveHiscores(hiscores)
+  yield* showScores(swap, a, true, hiscores.space)
 }
 
 // Run a cutscene script (intro/outro) as a tick-yielding generator.
@@ -484,7 +498,13 @@ export function* doMainMenu(swap: BITMAP, a: Assets): Generator {
       level = (yield* selectStartingLevel(swap, a)) - 1
       yield* fadeOutPal(100)
       if (level === -2) { gameStatus = status = GS_QUIT_GAME }
-      // level === -101 (shooter) deferred to M7
+      else if (level === -101) {
+        // the shooter bonus stage (F1 secret); self-contained, returns to menu
+        yield* runShooter(swap, a, { hiScore: shooterHiScore })
+        wipePal()
+        startMusic(MOD_MENU_SONG)
+        gameStatus = status = GS_QUIT_GAME
+      }
     }
 
     while (gameStatus === GS_OK || gameStatus === GS_LEVEL_DONE) {

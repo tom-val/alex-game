@@ -31,9 +31,9 @@ const looping = new Map<number, LoopNode>()
 
 let player: ChiptuneJsPlayer | null = null
 let musicReady = false
-let moduleBytes: ArrayBuffer | null = null
-let moduleStarted = false
-let pendingOrder = -1
+const moduleBytes: { game: ArrayBuffer | null; space: ArrayBuffer | null } = { game: null, space: null }
+let currentModule: 'game' | 'space' | null = null
+let pending: { which: 'game' | 'space'; order: number } | null = null
 
 let initialized = false
 
@@ -58,18 +58,26 @@ export async function initAudio(): Promise<void> {
   // --- Music (chiptune3 / libopenmpt) ---
   try {
     const music = (await (await fetch(`${BASE}assets/music.json`)).json()) as Record<string, string>
-    moduleBytes = await (await fetch(`${BASE}assets/music/${music.MSC_GAME}`)).arrayBuffer()
+    const [g, s] = await Promise.all([
+      (await fetch(`${BASE}assets/music/${music.MSC_GAME}`)).arrayBuffer(),
+      music.SPACEMOD ? (await fetch(`${BASE}assets/music/${music.SPACEMOD}`)).arrayBuffer() : Promise.resolve(null),
+    ])
+    moduleBytes.game = g
+    moduleBytes.space = s
     player = new ChiptuneJsPlayer({ context: ctx, repeatCount: -1 })
     player.gain.connect(ctx.destination)
     player.setVol(MUSIC_VOLUME / 255)
     player.onInitialized(() => {
       musicReady = true
-      if (pendingOrder >= 0) { startMusic(pendingOrder); pendingOrder = -1 }
+      if (pending) { const p = pending; pending = null; playModule(p.which, p.order) }
     })
     player.onError((e) => console.warn('[audio] music error', e))
   } catch (e) { console.warn('[audio] music init failed', e) }
 
-  setAudioBackend({ playSample, stopSample, adjustSampleByPos, startMusic, stopMusic, pauseMusic, resumeMusic })
+  setAudioBackend({
+    playSample, stopSample, adjustSampleByPos, startMusic, stopMusic, pauseMusic, resumeMusic,
+    startSpaceMusic, setMusicVolume,
+  })
 }
 
 export function audioState(): Record<string, unknown> {
@@ -78,8 +86,9 @@ export function audioState(): Record<string, unknown> {
     ctxState: ctx?.state ?? null,
     sfxLoaded: sfxBuf.filter(Boolean).length,
     musicReady,
-    moduleStarted,
-    moduleBytes: moduleBytes?.byteLength ?? 0,
+    currentModule,
+    gameBytes: moduleBytes.game?.byteLength ?? 0,
+    spaceBytes: moduleBytes.space?.byteLength ?? 0,
   }
 }
 
@@ -120,22 +129,19 @@ function adjustSampleByPos(id: number, x: number): void {
   L.pan.pan.value = clamp((clamp(128 + x - px, 0, 255) - 128) / 128, -1, 1)
 }
 
-function startMusic(order: number): void {
-  if (!player || !musicReady || !moduleBytes) { pendingOrder = order; return }
-  if (!moduleStarted) { player.play(moduleBytes); moduleStarted = true }
+function playModule(which: 'game' | 'space', order: number): void {
+  const bytes = moduleBytes[which]
+  if (!player || !musicReady || !bytes) { pending = { which, order }; return }
+  if (currentModule !== which) { player.play(bytes); currentModule = which }
   else player.unpause()
   player.setOrderRow(order, 0)
   player.setVol(MUSIC_VOLUME / 255)
 }
 
-function stopMusic(): void {
-  if (player && moduleStarted) player.pause()
-}
+function startMusic(order: number): void { playModule('game', order) }
+function startSpaceMusic(order: number): void { playModule('space', order) }
 
-function pauseMusic(): void {
-  if (player && moduleStarted) player.pause()
-}
-
-function resumeMusic(): void {
-  if (player && moduleStarted) player.unpause()
-}
+function stopMusic(): void { if (player && currentModule) player.pause() }
+function pauseMusic(): void { if (player && currentModule) player.pause() }
+function resumeMusic(): void { if (player && currentModule) player.unpause() }
+function setMusicVolume(v: number): void { if (player) player.setVol(clamp(v, 0, 1)) }

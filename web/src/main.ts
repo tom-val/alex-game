@@ -17,7 +17,8 @@ import { makeActorObj } from './game/actor'
 import { initControl } from './game/control'
 import { makeBullets } from './game/bullet'
 import { makeParticles } from './game/particle'
-import { initFlow, doMainMenu, debugLevel, playScript } from './game/flow'
+import { initFlow, doMainMenu, debugLevel, playScript, shooterHiScore } from './game/flow'
+import { runShooter } from './shooter/shooter'
 
 async function main(): Promise<void> {
   const canvas = document.getElementById('screen') as HTMLCanvasElement
@@ -66,6 +67,10 @@ function* boot(swap: BITMAP, a: Assets): Generator {
   if (params.has('level') || params.has('demo')) {
     yield* debugLevel(swap, a, Number(params.get('level')) || 0)
     return
+  }
+  // debug: jump straight into the shooter bonus stage (?shooter)
+  if (params.has('shooter')) {
+    for (;;) { yield* runShooter(swap, a, { hiScore: shooterHiScore }); yield* fadeOutPal(100) }
   }
 
   // splash: Free Lunch Design logo

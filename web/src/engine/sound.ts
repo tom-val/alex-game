@@ -49,6 +49,8 @@ export interface AudioBackend {
   stopMusic(): void
   pauseMusic(): void
   resumeMusic(): void
+  startSpaceMusic(order: number): void
+  setMusicVolume(v: number): void
 }
 
 let backend: AudioBackend | null = null
@@ -76,4 +78,7 @@ export function startMusic(order: number): void { currentMusicOrder = order; bac
 export function stopMusic(): void { currentMusicOrder = -1; backend?.stopMusic() }
 export function pauseMusic(): void { backend?.pauseMusic() }
 export function resumeMusic(): void { backend?.resumeMusic() }
+// SPACEMOD (shooter). currentMusicOrder is cleared so the menu re-starts game music.
+export function startSpaceMusic(order: number): void { currentMusicOrder = -1; backend?.startSpaceMusic(order) }
+export function setMusicVolume(v: number): void { backend?.setMusicVolume(v) }
 export function pollMusic(): void { /* the worklet runs on its own thread */ }

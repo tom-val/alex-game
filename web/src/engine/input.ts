@@ -34,7 +34,7 @@ const keyBuf: number[] = []
 
 // keys we consume so the page doesn't scroll / trigger shortcuts
 const prevent = new Set<number>([
-  KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT, KEY.SPACE, KEY.ALT, KEY.LCONTROL, KEY.TAB,
+  KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT, KEY.SPACE, KEY.ALT, KEY.LCONTROL, KEY.TAB, KEY.F1,
 ])
 
 export function installKeyboard(target: HTMLElement | Window = window): void {
