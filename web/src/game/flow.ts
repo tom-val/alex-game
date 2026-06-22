@@ -32,6 +32,9 @@ import { Scroller } from './scroller'
 import { fadeInPal, fadeOutPal } from './fades'
 import { pollControl, isFire, isJump, isLeft, isRight, isUp, isDown, isAny } from './control'
 import { type Toptions, loadOptions, saveOptions, MAX_LEVELS } from './options'
+import {
+  type Thisc, type Hiscores, loadHiscores, saveHiscores, qualify, enterTable, sortTable, drawHiscTable,
+} from './hiscore'
 
 // game status values (main.h)
 export const GS_OK = 1, GS_GAMEOVER = 2, GS_QUIT_GAME = 3, GS_QUIT_MENU = 4
@@ -52,12 +55,14 @@ let numLevels = 0
 let menuChoice = 1
 let gameStatus = GS_OK
 export let options: Toptions
+let hiscores: Hiscores
 
 export function initFlow(a: Assets): void {
   font = a.fonts.get('data:THE_FONT')!
   scroller = new Scroller(font, MSG, 160, 10, true)
   numLevels = a.maps.length
   options = loadOptions()
+  hiscores = loadHiscores()
 }
 
 // --- text helpers (textout_outline) ---
@@ -295,6 +300,75 @@ function* byeBye(swap: BITMAP, a: Assets): Generator {
 }
 
 
+// --- high-score name entry (get_player_name + get_string) ---
+function* getPlayerName(swap: BITMAP, a: Assets): Generator<unknown, string, unknown> {
+  const bg = a.data.get('INTRO_BG')
+  if (bg) blit(bg, swap, 0, 0, 0, 0, 160, 120); else clearToColor(swap, 4)
+  transformBitmap(swap, -1)
+  textoutOutlineCenter(swap, 'Congratulations,', 80, 8)
+  textoutOutlineCenter(swap, "You've got", 80, 19)
+  textoutOutlineCenter(swap, 'a high score!', 80, 30)
+  textoutOutlineCenter(swap, 'Enter your name:', 80, 55)
+  const base = createBitmap(160, 120)
+  blit(swap, base, 0, 0, 0, 0, 160, 120)
+  yield* fadeInPal(100)
+
+  const letters = '_abcdefghijklmnopqrstuvwxyz {}'
+  const maxLetter = letters.length - 1
+  const maxSize = 10
+  let s = ''
+  let i = 0
+  let cur = 0
+  let printDelay = 0
+  clearKeybuf()
+  for (;;) {
+    blit(base, swap, 0, 0, 0, 0, 160, 120)
+    textout(swap, font, s + letters[cur], 50, 80, 4)
+
+    pollControl(game.ctrl)
+    if (printDelay > 0) printDelay--
+    if (!isAny(game.ctrl)) printDelay = 0
+
+    if (keypressed()) {
+      const c = readkey()
+      if (c === 8) { i = Math.max(0, i - 1); s = s.slice(0, i) }
+      else if (c === 13) return s
+      else if (i < maxSize - 2 && c >= 32 && c < 127) { s += String.fromCharCode(c); i++; cur = 0 }
+    } else if (!printDelay) {
+      if (isUp(game.ctrl) || isRight(game.ctrl)) { cur = cur >= maxLetter ? 0 : cur + 1; printDelay = 8 }
+      if (isDown(game.ctrl) || isLeft(game.ctrl)) { cur = cur <= 0 ? maxLetter : cur - 1; printDelay = 8 }
+      if (isJump(game.ctrl) || isFire(game.ctrl)) {
+        printDelay = 50
+        const L = letters[cur]
+        if (L === '{') { i = Math.max(0, i - 1); s = s.slice(0, i) }
+        else if (L === '}') return s
+        else if (i < maxSize - 2) { s += L; i++ }
+      }
+    }
+    yield
+  }
+}
+
+// --- high-score table display (show_scores) ---
+function* showScores(swap: BITMAP, a: Assets, space: boolean, table: Thisc[]): Generator {
+  const bg = space ? a.a45.get('BG1') : a.data.get('INTRO_BG')
+  if (space) { clearToColor(swap, 1); if (bg) blit(bg, swap, 0, 0, 0, 0, 160, 120) }
+  else if (bg) blit(bg, swap, 0, 0, 0, 0, 160, 120)
+  else clearToColor(swap, 4)
+  textoutOutlineCenter(swap, 'High scores', 80, 8)
+  textoutOutlineCenter(swap, 'Press any key', 80, 100)
+  drawHiscTable(swap, font, table, 10, 30, space ? 4 : 1, !space)
+  yield* fadeInPal(100)
+  clearKeybuf()
+  for (;;) {
+    pollControl(game.ctrl)
+    if (isJump(game.ctrl) || keypressed()) break
+    yield
+  }
+  playSound(SMPL_MENU)
+  yield* fadeOutPal(100)
+}
+
 // Run a cutscene script (intro/outro) as a tick-yielding generator.
 export function* playScript(swap: BITMAP, a: Assets, text: string): Generator<unknown, number, unknown> {
   let cutsceneMap: Tmap | null = null
@@ -447,12 +521,27 @@ export function* doMainMenu(swap: BITMAP, a: Assets): Generator {
       if (gameStatus === GS_GAMEOVER) yield* showGameOver(swap, a)
       else { startMusic(MOD_OUTRO_SONG); yield* playScript(swap, a, a.scripts.outro) }
       stopMusic()
+      // did the player earn a high score?
+      const post: Thisc = { level: level + 1, score: game.player.score, name: '' }
+      if (qualify(hiscores.main, post)) {
+        yield* fadeOutPal(100)
+        post.name = yield* getPlayerName(swap, a)
+        enterTable(hiscores.main, post)
+        sortTable(hiscores.main)
+        saveHiscores(hiscores)
+      }
       startMusic(MOD_MENU_SONG)
       status = GS_SCORES
     }
   }
 
-  // GS_SCORES (M10) — return to menu for now
+  // high-score tables (from the menu, or after a game)
+  if (status === GS_SCORES) {
+    yield* fadeOutPal(100)
+    yield* showScores(swap, a, false, hiscores.main)
+    if (options.one_hundred) yield* showScores(swap, a, true, hiscores.space)
+  }
+
   if (status === GS_QUIT_MENU) yield* byeBye(swap, a)
   return status
 }
