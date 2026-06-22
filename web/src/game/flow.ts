@@ -25,7 +25,9 @@ import { initMap, checkBulletsWithEnemies, checkAlexWithEnemies, checkBulletsWit
 import { resetBullets, updateBulletWithMap } from './bullet'
 import { resetParticles, updateParticle } from './particle'
 import { calculateCameraPos, resetCamera } from './camera'
-import { drawFrame, drawStatusBar } from './render'
+import { drawFrame, drawStatusBar, drawBackdrop } from './render'
+import { runScript, type ScriptDeps } from './script/script'
+import type { Tmap } from './map'
 import { Scroller } from './scroller'
 import { fadeInPal, fadeOutPal } from './fades'
 import { pollControl, isFire, isJump, isLeft, isRight, isUp, isDown, isAny } from './control'
@@ -292,29 +294,23 @@ function* byeBye(swap: BITMAP, a: Assets): Generator {
   yield* fadeOutPal(100)
 }
 
-// --- simple game-complete ending (the scripted outro is M9) ---
-function* showEnding(swap: BITMAP, a: Assets): Generator {
-  startMusic(MOD_OUTRO_SONG)
-  const head = a.data.get('FLD_HEAD')
-  let t = 0
-  while (!key[KEY.ESC] && !isAny(game.ctrl) && t < 600) {
-    blit(a.data.get('INTRO_BG')!, swap, 0, 0, 0, 0, 160, 120)
-    const gc = timer.game_count
-    if (head) {
-      const r = 70 + fixtoi(20 * fcos(itofix(gc >> 1)) + 20 * fsin(itofix((gc / 2.7) | 0)))
-      for (let i = 0; i < 256; i += 32) {
-        drawSprite(swap, head, 80 - (head.w >> 1) + fixtoi(r * fcos(itofix(gc + i))), 60 - (head.h >> 1) + fixtoi(r * fsin(itofix(gc + i))))
-      }
-    }
-    drawSpriteHFlip(swap, a.data.get('ALEX')!, 60, 40)
-    drawSprite(swap, a.data.get('LOLA')!, 84, 40)
-    textoutOutlineCenter(swap, 'Congratulations!', 80, 60)
-    textoutOutlineCenter(swap, 'A winner is you!', 80, 80)
-    pollControl(game.ctrl)
-    t++
-    yield
+
+// Run a cutscene script (intro/outro) as a tick-yielding generator.
+export function* playScript(swap: BITMAP, a: Assets, text: string): Generator<unknown, number, unknown> {
+  let cutsceneMap: Tmap | null = null
+  const deps: ScriptDeps = {
+    data: a.data,
+    font,
+    loadMap: (idx) => { cutsceneMap = parseMap(a.scriptMaps[idx]); cutsceneMap.offset_x = 0 },
+    drawCutsceneMap: (dst) => {
+      if (!cutsceneMap) return
+      const saved = game.map
+      game.map = cutsceneMap
+      drawBackdrop(dst)
+      game.map = saved
+    },
   }
-  stopMusic()
+  return yield* runScript(text, deps, swap)
 }
 
 // load a level's map + spawn (new_level, without the file/script branches)
@@ -449,7 +445,7 @@ export function* doMainMenu(swap: BITMAP, a: Assets): Generator {
 
     if (gameStatus === GS_GAMEOVER || gameStatus === GS_GAME_COMPLETE) {
       if (gameStatus === GS_GAMEOVER) yield* showGameOver(swap, a)
-      else yield* showEnding(swap, a)
+      else { startMusic(MOD_OUTRO_SONG); yield* playScript(swap, a, a.scripts.outro) }
       stopMusic()
       startMusic(MOD_MENU_SONG)
       status = GS_SCORES

@@ -24,6 +24,26 @@ export function drawStatusBar(bmp: BITMAP, y: number, font: Font): void {
   textprintfRight(bmp, font, 158, y + 1, 4, `${p.score}`)
 }
 
+// Parallax backgrounds + tile map only (no actors/player/HUD) — used as the
+// cutscene backdrop (script.c draw_map over an actor-less map).
+export function drawBackdrop(bmp: BITMAP): void {
+  const data = game.data
+  const m = game.map!
+  const ox = m.offset_x
+  const gc = timer.game_count
+  const x0 = (-ox % 1280) >> 3
+  const x1 = (-ox % 640) >> 2
+  const x2 = (-ox % 320) >> 1
+  const bg0 = data.get('BG0')!, bg1 = data.get('BG1')!, bg2 = data.get('BG2')!
+  blit(bg0, bmp, 0, 0, x0, 0, 160, 120)
+  blit(bg0, bmp, 0, 0, x0 + 160, 0, 160, 120)
+  drawSprite(bmp, bg1, x1, 120 - bg1.h)
+  drawSprite(bmp, bg1, x1 + 160, 120 - bg1.h)
+  drawSprite(bmp, bg2, x2, 120 - bg2.h)
+  drawSprite(bmp, bg2, x2 + 160, 120 - bg2.h)
+  drawMap(bmp, m, 0, 0, 160, 120, data, gc)
+}
+
 export function drawFrame(bmp: BITMAP, statusBar: boolean, font: Font): void {
   const data = game.data
   const m = game.map!

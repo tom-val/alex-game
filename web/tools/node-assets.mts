@@ -51,5 +51,14 @@ export function loadNodeAssets(): Assets {
     .filter((o) => o.type === 'MAP ')
     .map((o) => Uint8Array.from(Buffer.from(o.data, 'base64')))
 
-  return { palette, data: d.byName, a45: a45.byName, dataByIndex: d.byIndex, a45ByIndex: a45.byIndex, fonts, maps }
+  const misc = J('misc.raw.json') as { name: string; type: string; data: string }[]
+  const find = (n: string) => misc.find((o) => o.name === n)
+  const b64 = (s: string) => Uint8Array.from(Buffer.from(s, 'base64'))
+  const scripts = {
+    intro: Buffer.from(find('SCR_INTRO')?.data ?? '', 'base64').toString('latin1'),
+    outro: Buffer.from(find('SCR_OUTRO')?.data ?? '', 'base64').toString('latin1'),
+  }
+  const scriptMaps = [b64(find('SCRIPTMAP0')?.data ?? ''), b64(find('SCRIPTMAP1')?.data ?? '')]
+
+  return { palette, data: d.byName, a45: a45.byName, dataByIndex: d.byIndex, a45ByIndex: a45.byIndex, fonts, maps, scripts, scriptMaps }
 }

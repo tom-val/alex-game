@@ -16,7 +16,7 @@ import { makeActorObj } from './game/actor'
 import { initControl } from './game/control'
 import { makeBullets } from './game/bullet'
 import { makeParticles } from './game/particle'
-import { initFlow, doMainMenu, debugLevel } from './game/flow'
+import { initFlow, doMainMenu, debugLevel, playScript } from './game/flow'
 
 async function main(): Promise<void> {
   const canvas = document.getElementById('screen') as HTMLCanvasElement
@@ -78,6 +78,9 @@ function* boot(swap: BITMAP, a: Assets): Generator {
     yield
   }
   yield* fadeOutPal(100)
+
+  // intro cutscene (skippable with ESC), once per launch
+  if (!params.has('nointro')) yield* playScript(swap, a, a.scripts.intro)
 
   // the menu/campaign loops forever
   for (;;) yield* doMainMenu(swap, a)
